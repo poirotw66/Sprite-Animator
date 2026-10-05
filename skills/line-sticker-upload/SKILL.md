@@ -1,163 +1,161 @@
 ---
 name: line-sticker-upload
 description: >-
-  Stages a completed sticker package in Google Drive (optional) and operates
-  LINE Creators Market through Playwright. Without gdrive_credentials.json,
-  skips Drive and attaches sprite sheets via 夾帶 ZIP during provision. Use
-  only when the user explicitly asks to stage, upload, provision, or submit a
-  specific package; generating or packaging a set alone is not permission to
-  publish it.
+  Uploads completed LINE sticker packages via optional Google Drive staging and
+  Playwright Creators Market forms, ZIP import, and explicitly requested review
+  submission. Use for uploading a named set or batch, checking upload status, or
+  resuming a failed upload; generation or packaging alone does not authorize it.
 ---
 
 # LINE Sticker Upload
 
-Google Drive and Playwright scripts live at:
-`skills/line-sticker-upload/scripts/`
+Run commands from the repository root. Canonical scripts are in
+`skills/line-sticker-upload/scripts/`; `.agents/skills/` and `.claude/skills/`
+are generated mirrors. Use `line-sticker-pipeline` for generation and packaging,
+`line-sticker-maker` for sheet repair; this skill starts with a completed package.
 
-## Authorization boundary
+## Choose the authorized scope
 
-- Input inspection and local preflight are read-only.
-- Drive staging, Creators Market form creation, and ZIP upload mutate external
-  systems. Confirm the exact package and requested step before running them.
-- Review submission is a separate, highest-impact step. Never infer `submit` from
-  “upload”, and never enable automatic submission without explicit authorization.
-- Batch upload requires an explicitly named directory/range; do not infer it from
-  a request concerning one set.
+Identify the package or named batch, target account, and requested outcome from
+the conversation. Existing explicit authorization is sufficient; ask only for
+missing scope or a step the user has not authorized. Inspect local inputs before
+asking for any required approval so the user can review a concrete package.
 
-## Environment files
+- Local inspection does not authorize Drive upload, form creation, or ZIP import.
+- “Upload” does not authorize review submission. For upload-only requests, always
+  pass `--submit false` to the TypeScript wrapper: an old batch env may contain
+  `LINE_UPLOAD_SUBMIT=true`, which the wrapper otherwise honors.
+- `--step submit` submits regardless of `--submit false`; use it only with explicit
+  review authorization. Do not change persistent env settings to infer consent.
+- Batch scope must be explicitly named. One-set authorization does not cover its
+  parent directory. Drive is optional; if the user requests LINE only, use the
+  provision/zip steps directly rather than adding Drive staging.
+- Drive upload defaults to public-link reader access. If private Drive staging is
+  requested, use `upload_gdrive.py --no-share` after credentials have been merged;
+  the TypeScript wrapper does not forward that option. Do not imply the private
+  link is accessible to LINE reviewers.
 
-Three files, three roles — do not mix secrets into the batch env by hand.
+## Local preflight
 
-| File | Contains | Created by |
-|------|----------|------------|
-| `.secrets/line-sticker/credentials.env` | `LINE_EMAIL`, `LINE_PASSWORD`, `LINE_CREATOR_ID`, `GOOGLE_*`, `GDRIVE_PARENT_FOLDER` | You (once) — `credentials.env.example` |
-| `<out>/.env.batch/{Set_Name}.env` | Shop titles, ZIP/sprite paths, runtime `LINE_STICKER_ID`, `GDRIVE_FOLDER_ID`, `GDRIVE_SHARE_URL` | `generate` / `finalize` / `sync-upload-input` |
-| `.secrets/line-sticker/upload.env` | **Legacy** — all-in-one file for manual Python runs | Optional fallback if `credentials.env` missing |
+Locate the per-set batch env and verify the named ZIP, sprite sheets, shop titles,
+count, and intended account without printing passwords, tokens, or full env files.
+Read `LINE_STICKER_ID` / `GDRIVE_FOLDER_ID` as resumable state; preserve them.
 
-**Normal flow:** fill `credentials.env` → run `run-line-upload.mts --env <batch>`.
-The wrapper merges credentials into the batch file automatically.
+| File | Role |
+|---|---|
+| `.secrets/line-sticker/credentials.env` | Shared LINE credentials, creator ID, optional Google fields |
+| `<out>/.env.batch/Set_Name.env` | Per-set metadata, paths, and runtime IDs; wrapper merges account secrets into this file on disk |
+| `.secrets/line-sticker/upload.env` | Legacy wrapper fallback when the shared credentials are missing or incomplete |
+| `.secrets/line-sticker/gdrive_credentials.json` | Optional Google Desktop OAuth client |
+| `.secrets/line-sticker/gdrive_token.json` | Runtime OAuth token |
+| `.line-upload/state/playwright_line_state*.json` | Runtime LINE sessions |
 
-`LINE_CREATOR_ID` is your Creators Market account ID from the URL:
-`https://creator.line.me/my/{LINE_CREATOR_ID}/...`
+Treat batch env files as secret after merging; never commit or show their contents.
+The Python batch script requires `credentials.env` and does not use the legacy
+fallback. `LINE_STICKER_ID` belongs in the per-set env, not shared credentials.
 
-`LINE_STICKER_ID` is written by `provision_line_sticker.py` into the batch env (not `credentials.env`).
+Check ZIP entries locally: `main.png`, `tab.png`, and contiguous numbered sticker
+PNGs. Do not assume every set is 40 stickers / 42 PNGs. The existing local asset
+validator supports 8/16/24/32/40 stickers and expects an extracted directory with
+`main.png`, `tab.png`, and `stickers/*.png`:
 
-OAuth / session artifacts (never commit):
+```bash
+uv run --locked python -B skills/line-sticker-upload/scripts/validate_sticker_assets.py output/my-set/assets
+```
 
-- `.secrets/line-sticker/gdrive_credentials.json` — Google Desktop OAuth client (**optional**)
-- `.secrets/line-sticker/gdrive_token.json` — Drive API token (auto-refreshed)
-- `.line-upload/state/playwright_line_state.json` — LINE login session (auto-created)
+Use this command only when that layout exists; it does not accept a ZIP or prove
+review eligibility. Match `STICKER_COUNT` to the actual package: ZIP import
+polling defaults to 40 when the field is absent. Inspect image transparency and
+legibility when the package has no prior QA. Repair locally before uploading.
+The wrapper checks grid scores when `<out>/manifest.json` exists; missing manifest
+does not mean QA passed. Do not bypass a failed grid gate to complete an upload.
 
-## Setup (once)
+## Upload one set
+
+The wrapper merges credentials, resumes from IDs, and runs headless by default:
+
+```bash
+npx tsx scripts/line-sticker/run-line-upload.mts --env output/my-set/.env.batch/Set_Name.env --submit false
+```
+
+| Existing state | Wrapper `--step all` behavior |
+|---|---|
+| No IDs, Drive OAuth client present | Drive → provision → ZIP |
+| No IDs, no Drive OAuth client | Provision → ZIP; sprite sheets attached via LINE 夾帶 |
+| `GDRIVE_FOLDER_ID` present | Provision → ZIP |
+| `LINE_STICKER_ID` present | ZIP only |
+
+An ID proves a resource exists, not that its upload completed. After an interrupted
+Drive stage, inspect the staged files before trusting the ID-based shortcut.
+For an authorized individual step, use the same wrapper with `--step gdrive`,
+`--step provision`, or `--step zip`. Explicit provision can create another
+project; do not rerun it merely because ZIP import failed.
+
+Add `--interactive true` when login/2FA or a visible form review requires it.
+Default unattended ZIP import pauses 5 seconds then polls for up to 600 seconds;
+interactive mode pauses 8 seconds. `ATTACH_REVIEW_FILES=false` disables sprite-sheet
+夾帶; use only when the user intends to omit those attachments.
+
+After separately authorized review submission:
+
+```bash
+npx tsx scripts/line-sticker/run-line-upload.mts --env output/my-set/.env.batch/Set_Name.env --step submit
+```
+
+## Verify and recover
+
+Report the named set, project ID/link, completed step, and verified review status.
+`PROJECT_URL=` is also printed by provision and ZIP upload; it is not proof of
+submission. The submit script can exit successfully with `editing` or `unknown`.
+Verify the observed status rather than declaring success from exit code alone:
+
+```bash
+uv run --locked python -B skills/line-sticker-upload/scripts/check_sticker_status.py --env output/my-set/.env.batch/Set_Name.env --headless
+```
+
+This contacts LINE and may log in; run it for an authorized status check or as
+verification of the authorized upload. It requires IDs and account fields already
+in the batch env. `waiting_for_review` is the confirmed review state; `editing`
+is still a draft; `unknown` needs inspection, not another blind submission.
+
+Resume the failed stage, preserving IDs. For ZIP failure, inspect import errors
+and correct the package before `--step zip`; do not create another project.
+For a submission timeout, check status before retrying; stop if already waiting
+for review. For 2FA, expired login, ambiguous remote state, or repeated stage
+failure, stop unattended retries and report the precise blocker. Continue in an
+interactive browser only within the existing authorized scope.
+
+## Batch upload
+
+Default to the script's sequential mode. The Python batch path differs from the
+wrapper: it does not automatically skip provision based on an existing ID and
+its summary/process exit is not a reliable per-set success record. Inspect each
+set's step result; do not reprocess the whole directory after a partial failure.
+
+```bash
+uv run --locked python -B skills/line-sticker-upload/scripts/batch_submit_sticker_sets.py .line-upload/input/706
+```
+
+This writes `.line-upload/.env.batch/*.env`; each input folder needs a ZIP, a shop
+metadata `.md`, and its `sprite_sheets/`. Submission is off by default; add
+`--submit` only for an explicitly authorized batch. Legacy `--skip-submit` is
+accepted; the two flags are mutually exclusive.
+Use `--only "Set Name"` or repeated `--exclude "Set Name"` to keep retries scoped.
+After verifying an existing project, `--skip-provision` prevents another creation;
+`--skip-drive` / `--skip-zip` apply to the whole selected batch, not per-set state.
+Do not opt into `--parallel` as a recovery strategy: batch jobs reuse worker state
+paths and can overlap sessions. Prefer per-set wrapper commands for mixed stages.
+
+## Setup only when needed
 
 ```bash
 uv sync --locked --dev
-uv run playwright install chromium
-
-cp skills/line-sticker-maker/credentials.env.example \
-   .secrets/line-sticker/credentials.env
-# fill LINE_EMAIL, LINE_PASSWORD, LINE_CREATOR_ID
-# GOOGLE_* only needed if you use Drive staging
+uv run --locked playwright install chromium
 ```
 
-### Google Drive (optional)
-
-If `.secrets/line-sticker/gdrive_credentials.json` is present (Google Cloud Console →
-Desktop OAuth), the pipeline stages ZIP + sprite sheets to Drive and fills
-`design_url` with the share link.
-
-If that file is **missing**, Drive is skipped automatically. During provision,
-`SPRITE_SHEETS_DIR` sprite sheets are packed into one ZIP and uploaded via the
-Creators Market **夾帶** (`attachments[]`) control instead.
-
-## Workflow with line-sticker-maker
-
-```text
-line-sticker-maker (generate.mts)
-  → <out>/                         ← local pack (zip, md, sprite_sheets)
-  → sync-upload-input (auto by default)
-  → .line-upload/input/706/{Set Name}/
-  → <out>/.env.batch/{Set_Name}.env
-  → run-line-upload.mts            ← merges credentials.env → batch → Python steps
-```
-
-### 1. Generate stickers
-
-```bash
-npx tsx scripts/line-sticker/generate.mts \
-  --config skills/line-sticker-maker/examples/demo-job.config.json \
-  --out output/my-set
-```
-
-### 2. Manual sync (if needed)
-
-```bash
-npx tsx scripts/line-sticker/sync-upload-input.mts \
-  --source output/my-set \
-  --config skills/line-sticker-maker/examples/demo-job.config.json
-```
-
-### 3. Upload to LINE
-
-```bash
-npx tsx scripts/line-sticker/run-line-upload.mts \
-  --env output/my-set/.env.batch/Set_Name.env
-```
-
-Visible browser and save pauses are **opt-in** via `--interactive true` on `run-line-upload.mts`.
-Default: headless Playwright, no Enter prompts, ZIP pause 0s. Automatic submission
-must remain disabled unless the user explicitly requests review submission.
-
-Single step:
-
-```bash
-npx tsx .../run-line-upload.mts --env <out>/.env.batch/Set_Name.env --step gdrive
-npx tsx .../run-line-upload.mts --env <out>/.env.batch/Set_Name.env --step provision
-npx tsx .../run-line-upload.mts --env <out>/.env.batch/Set_Name.env --step zip
-npx tsx .../run-line-upload.mts --env <out>/.env.batch/Set_Name.env --step submit
-```
-
-## Pipeline order
-
-| Step | Script | Purpose | When |
-|------|--------|---------|------|
-| 1 | `upload_gdrive.py --stage` | Upload ZIP + sprite sheets → Drive share URL | Only if `gdrive_credentials.json` exists |
-| 2 | `provision_line_sticker.py` | Fill Creators Market form → `LINE_STICKER_ID`; **夾帶** sprite-sheet ZIP when Drive was skipped / sheets present | Always |
-| 3 | `upload_line_zip.py` | Upload 42-PNG ZIP on image edit page | Always |
-| 4 | `submit_line_review.py` | Submit for review → prints `PROJECT_URL=` | Only when explicitly authorized |
-
-All Python scripts require `--env <out>/.env.batch/Set_Name.env` (credentials merged if you use `run-line-upload.mts`).
-
-Set `ATTACH_REVIEW_FILES=false` in the batch env to skip 夾帶 even when sprite sheets exist.
-
-### Batch upload (multiple sets)
-
-```bash
-uv run --locked python -B skills/line-sticker-upload/scripts/batch_submit_sticker_sets.py \
-  .line-upload/input/706
-```
-
-Uses `credentials.env` + writes batch env files under `.line-upload/.env.batch/`.
-Also auto-skips Drive when `gdrive_credentials.json` is missing.
-Review submission is disabled by default. Only after explicit authorization for
-this batch, add `--submit` to the command above. Legacy `--skip-submit` remains
-accepted and leaves submission disabled; combining both flags is an error.
-
-## Upload root layout
-
-```text
-.line-upload/
-  input/706/{Set Name}/
-    {Set Name}.zip
-    {Set Name}.md
-    sprite_sheets/
-```
-
-## Secrets (never commit)
-
-- `.secrets/line-sticker/credentials.env`
-- `.secrets/line-sticker/upload.env` (legacy)
-- `<out>/.env.batch/*.env` (may contain runtime IDs after provision)
-- `.line-upload/state/playwright_line_state*.json`
-- `.secrets/line-sticker/gdrive_token.json`
-- `.secrets/line-sticker/gdrive_credentials.json`
+The Node E2E browser installation is separate from Python Playwright's browser.
+If shared credentials are absent, create `.secrets/line-sticker/` and copy
+`skills/line-sticker-maker/credentials.env.example` to `credentials.env` without
+overwriting an existing file. Ask the user to populate secrets locally.
+Without Drive OAuth client JSON, the normal LINE flow uses 夾帶 sprite-sheet ZIP;
+do not require Google credentials for that path.
