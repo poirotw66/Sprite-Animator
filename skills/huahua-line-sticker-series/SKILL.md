@@ -19,6 +19,31 @@ In Sprite-Animator, the canonical source is `skills/huahua-line-sticker-series/`
 
 Read [references/series-context.md](references/series-context.md) when suggesting the next series, checking overlap, or interpreting the source's character direction. The skill can otherwise work offline without reopening the shared conversation.
 
+## Continue a daily series
+
+Before choosing the day's theme, read the series context and the theme notes in
+previous Huahua job folders under `output/` (or the user's chosen production
+root). For older jobs without notes, use the listing and phrase/action JSON when
+available. If an earlier set is mentioned only in conversation, keep its known
+premise and leave its production or release status unverified.
+
+Prefer a new chat situation or visual joke. Compare the closest earlier set by
+what the recipient would use the reply for, what the cat is doing, and how the
+joke lands. A different title alone is weak evidence of a new idea. Revisit a
+theme for a sequel, seasonal occasion, user request, or recurring character gag
+when the new set earns its place. For example, a sequel to 花花：吃瓜中 could
+focus on trying to leave a group chat after accidentally reacting to a message;
+avoid filling it with the first set's chair-carrying and watermelon-peeking
+scenes. Common replies like 「收到」 can recur across sets with a fresh action.
+Compare the finished phrases and actions with the nearest set before handoff.
+
+When saving a production job, keep a short `theme.md` beside its phrase set.
+Record the date, title, one-sentence premise, chat situations, signature actions
+and phrase-set filename. For a sequel, name the earlier set and the deliberate
+callbacks or new angle. On retry, reopen the same job and update its note.
+Use the manifest and verified LINE status for production milestones. A brainstorm
+suggestion alone should never consume a theme in the production history.
+
 ## Choose the response mode
 
 **Theme exploration / “next series?”**: Suggest a small shortlist, each with a title, one-sentence personality premise, a few representative phrases, and a visual joke. Explain how the strongest candidate differs from known series. Recommend a direction, then let the user choose; do not output a full pack unless requested.
