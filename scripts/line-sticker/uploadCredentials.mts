@@ -5,7 +5,8 @@
  *   run-line-upload merges credentials into the batch file before each Python step.
  */
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +48,7 @@ const ENV_KEY_ORDER = [
   'USE_AI',
   'SALE_START',
   'STICKER_COUNT',
+  'ATTACH_REVIEW_FILES',
   'SALE_REGION',
   'JOIN_CAMPAIGNS',
   'LINE_UPLOAD_SUBMIT',
@@ -57,6 +59,7 @@ const ENV_KEY_ORDER = [
 
 export interface BatchEnvFields {
   setName: string;
+  stickerCount?: number;
   titleZh: string;
   descZh: string;
   titleEn: string;
@@ -113,7 +116,7 @@ STICKER_DESC_EN=${fields.descEn}
 COPYRIGHT=Copyright (c) Blo0m
 USE_AI=true
 SALE_START=auto
-STICKER_COUNT=40
+STICKER_COUNT=${fields.stickerCount ?? ''}
 SALE_REGION=all
 JOIN_CAMPAIGNS=超值,拼貼,免費試用
 LINE_UPLOAD_SUBMIT=${fields.submitForReview === true ? 'true' : 'false'}
@@ -122,6 +125,36 @@ SOURCE_ZIP=${rel}/${fields.setName}.zip
 UPLOAD_ZIP=${rel}/${fields.setName}.zip
 SPRITE_SHEETS_DIR=${rel}/sprite_sheets
 `;
+}
+
+// Regenerate paths and listing data, carrying only same-set upload state.
+export async function refreshBatchEnv(
+  fields: BatchEnvFields, relBase: string, previousPath: string, creatorId?: string
+): Promise<string> {
+  const fresh = parseEnv(buildBatchEnvContent(fields, relBase));
+  if (creatorId) fresh.LINE_CREATOR_ID = creatorId;
+  if (existsSync(previousPath)) {
+    const text = await readFile(previousPath, 'utf8');
+    const previous = parseEnv(text);
+    if (extractSetNameFromBatch(text) !== fields.setName ||
+        (creatorId && previous.LINE_CREATOR_ID && previous.LINE_CREATOR_ID !== creatorId)) {
+      throw new Error(`Existing batch env belongs to a different set or creator: ${previousPath}`);
+    }
+    for (const key of ['LINE_CREATOR_ID', 'LINE_STICKER_ID', 'GDRIVE_FOLDER_ID', 'GDRIVE_SHARE_URL', 'ATTACH_REVIEW_FILES']) {
+      if (previous[key]) fresh[key] = previous[key];
+    }
+  }
+  return serializeEnv(fresh, envHeader(fields.setName));
+}
+
+export async function writeBatchEnv(path: string, content: string): Promise<void> {
+  const staged = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(staged, content, { flag: 'wx', mode: 0o600 });
+    await rename(staged, path);
+  } finally {
+    await rm(staged, { force: true });
+  }
 }
 
 export async function loadCredentials(): Promise<Record<string, string>> {
@@ -153,11 +186,14 @@ export async function mergeCredentialsIntoBatch(
   const batch = parseEnv(batchText);
   const headerName = extractSetNameFromBatch(batchText) ?? setName;
 
+  if (batch.LINE_CREATOR_ID && batch.LINE_CREATOR_ID !== cred.LINE_CREATOR_ID) {
+    throw new Error('Batch and shared credentials identify different LINE creators.');
+  }
   for (const key of CREDENTIAL_KEYS) {
     if (cred[key]) batch[key] = cred[key]!;
   }
 
-  await writeFile(batchPath, serializeEnv(batch, envHeader(headerName)));
+  await writeBatchEnv(batchPath, serializeEnv(batch, envHeader(headerName)));
 }
 
 /** Merge credentials.env into batch env before upload (idempotent). */

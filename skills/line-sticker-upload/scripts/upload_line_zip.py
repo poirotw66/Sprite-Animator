@@ -14,6 +14,7 @@ os.environ.setdefault("PYTHONUTF8", "1")
 
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, sync_playwright
 
+from validate_sticker_assets import count_zip_stickers
 from line_playwright_common import (
     PROJECT_ROOT,
     dismiss_overlays,
@@ -116,14 +117,17 @@ def open_image_editor(page: Page, page_url: str) -> None:
     page.locator(f"text={ZIP_UPLOAD_TEXT}").first.wait_for(state="visible", timeout=90_000)
 
 
-def ensure_forty_stickers(page: Page) -> None:
+def ensure_sticker_count(page: Page, sticker_count: int) -> None:
     combo = page.get_by_role("combobox", name=re.compile("\u8b8a\u66f4\u8cbc\u5716\u5f35\u6578"))
     if combo.count() == 0:
+        _, slots, _ = count_filled_sticker_slots(page)
+        if slots != sticker_count + 2:
+            raise ValueError(f"Cannot confirm editor count: expected {sticker_count + 2} slots, found {slots}")
         return
     value = combo.first.input_value()
-    if value.startswith("40"):
+    if value == str(sticker_count):
         return
-    combo.first.select_option("40")
+    combo.first.select_option(str(sticker_count))
     page.wait_for_timeout(500)
     ok = page.get_by_role("button", name="OK")
     if ok.count() > 0:
@@ -187,7 +191,7 @@ def wait_for_zip_import(
     last_filled = -1
     while time.monotonic() < deadline:
         filled, total, empty = count_filled_sticker_slots(page)
-        if total >= expected_total and filled >= expected_total:
+        if total == expected_total and filled == expected_total:
             print(f"ZIP import complete: {filled}/{total} slots filled.", flush=True)
             return
         if filled != last_filled:
@@ -257,7 +261,7 @@ def run(
             login_line(page, email, password, two_fa_timeout_sec * 1000)
 
         open_image_editor(page, page_url)
-        ensure_forty_stickers(page)
+        ensure_sticker_count(page, sticker_count)
         upload_zip_file(page, zip_path)
         if wait_for_import:
             wait_for_zip_import(
@@ -344,7 +348,10 @@ def main() -> None:
         page_url = sticker_image_url(creator, sticker_id)
 
     zip_path = resolve_zip_path(args.zip, env)
-    sticker_count = int(env.get("STICKER_COUNT", "40") or "40")
+    sticker_count = count_zip_stickers(zip_path)
+    configured = env.get("STICKER_COUNT", "").strip()
+    if configured and configured != str(sticker_count):
+        raise SystemExit(f"STICKER_COUNT={configured} disagrees with ZIP count {sticker_count}")
 
     run(
         page_url=page_url,

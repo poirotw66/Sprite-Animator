@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { countUploadStickers } from './uploadConfig.mts';
 import { assertOutDirGridGate } from './manifestGridGate.mts';
 import { ensureBatchEnvReady, parseEnv } from './uploadCredentials.mts';
 import {
@@ -126,6 +127,14 @@ async function main(): Promise<void> {
           submitEnabled
         )
       : resolvePipelineSteps(step, submitEnabled, { gdriveAvailable });
+
+  if (steps.includes('zip')) {
+    const zipPath = resolve(PROJECT_ROOT, batchEnv.UPLOAD_ZIP?.trim() || 'upload-ready.zip');
+    const count = await countUploadStickers(readFileSync(zipPath));
+    if (batchEnv.STICKER_COUNT && batchEnv.STICKER_COUNT !== String(count)) {
+      throw new Error(`STICKER_COUNT=${batchEnv.STICKER_COUNT} disagrees with ZIP count ${count}`);
+    }
+  }
 
   if (step === 'all' && !submitEnabled) {
     console.log('▶ Submit skipped (--submit false / LINE_UPLOAD_SUBMIT=false)');

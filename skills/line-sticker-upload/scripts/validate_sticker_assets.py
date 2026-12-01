@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import re
 import struct
+import zipfile
 import sys
 from pathlib import Path
 
@@ -12,6 +14,18 @@ MAIN_SIZE = (240, 240)
 TAB_SIZE = (96, 74)
 STICKER_MAX = (370, 320)
 MAX_FILE_BYTES = 1_000_000
+
+
+def count_zip_stickers(path: Path) -> int:
+    with zipfile.ZipFile(path) as archive:
+        names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
+    numbered = sorted(name for name in names if re.fullmatch(r"\d+\.png", name))
+    count = len(numbered)
+    if (names.count("main.png") != 1 or names.count("tab.png") != 1
+            or count not in ALLOWED_COUNTS
+            or numbered != [f"{i:02}.png" for i in range(1, count + 1)]):
+        raise ValueError("Invalid upload ZIP: expected main.png, tab.png and 8/16/24/32/40 contiguous numbered PNGs")
+    return count
 
 
 def read_png_size(path: Path) -> tuple[int, int]:

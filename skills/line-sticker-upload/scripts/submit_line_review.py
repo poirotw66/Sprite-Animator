@@ -107,14 +107,6 @@ WAITING_LABELS = ("\u7b49\u5f85\u5be9\u6838", "\u5be9\u6838\u4e2d")
 EDITING_LABEL = "\u7de8\u8f2f\u4e2d"
 
 
-def read_status_from_text(text: str) -> str | None:
-    if any(label in text for label in WAITING_LABELS):
-        return "waiting_for_review"
-    if EDITING_LABEL in text:
-        return "editing"
-    return None
-
-
 def submit_button_visible(page: Page) -> bool:
     return bool(
         page.evaluate(
@@ -128,44 +120,14 @@ def submit_button_visible(page: Page) -> bool:
     )
 
 
-def collect_visible_status_labels(page: Page) -> list[str]:
-    """Read short visible status chips on the project header (more reliable than body text)."""
-    return page.evaluate(
-        f"""() => {{
-            const needles = {list(WAITING_LABELS + (EDITING_LABEL,))!r};
-            const found = new Set();
-            for (const el of document.querySelectorAll('*')) {{
-                const r = el.getBoundingClientRect();
-                if (r.width < 1 || r.height < 1) continue;
-                const t = (el.innerText || el.textContent || '').trim();
-                if (!t || t.length > 40) continue;
-                for (const n of needles) {{
-                    if (t.includes(n)) found.add(n);
-                }}
-            }}
-            return [...found];
-        }}"""
-    )
-
-
 def detect_review_status(page: Page) -> str | None:
     page.wait_for_timeout(2_000)
-    labels = collect_visible_status_labels(page)
-    if any(label in WAITING_LABELS for label in labels):
-        return "waiting_for_review"
-    if EDITING_LABEL in labels:
-        return "editing"
-
-    body_text = page.inner_text("body")
-    from_body = read_status_from_text(body_text)
-    if from_body:
-        return from_body
-
-    # Submitted sets hide「送出申請」; do not treat missing button as failure.
-    if not submit_button_visible(page):
-        if EDITING_LABEL not in body_text:
-            return "waiting_for_review"
-    return None
+    statuses = set()
+    for label in (*WAITING_LABELS, EDITING_LABEL):
+        matches = page.get_by_text(label, exact=True)
+        if any(match.is_visible() for match in matches.all()):
+            statuses.add("editing" if label == EDITING_LABEL else "waiting_for_review")
+    return statuses.pop() if len(statuses) == 1 else None
 
 
 def ensure_logged_in(page: Page, env: dict[str, str], sticker_url: str) -> None:
@@ -187,8 +149,8 @@ def submit(page: Page, env: dict[str, str], sticker_url: str) -> str:
     dismiss_overlays(page)
 
     existing = detect_review_status(page)
-    if existing == "waiting_for_review":
-        return existing
+    if existing != "editing":
+        return existing or "unknown"
 
     click_submit_button(page)
     if detect_review_status(page) == "waiting_for_review":
@@ -245,6 +207,8 @@ def main() -> None:
     }
     print(labels.get(status, status), flush=True)
     print(f"PROJECT_URL={url}", flush=True)
+    if status != "waiting_for_review":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

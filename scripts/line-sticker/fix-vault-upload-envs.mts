@@ -11,7 +11,7 @@ import { parseRegistryJson } from '../../utils/registry/stickerRegistryFormat.ts
 import { suggestVaultShopListing } from '../../utils/lineStickerSetNaming.ts';
 import { resolveVaultRoot, vaultRegistryPath } from '../../utils/registry/stickerVault.ts';
 import { parsePhraseSetJson } from '../../utils/lineStickerPhraseSetFormat.ts';
-import { buildUploadMarkdown, type UploadConfig } from './uploadConfig.mts';
+import { countUploadStickers, buildUploadMarkdown, type UploadConfig } from './uploadConfig.mts';
 import { buildBatchEnvContent, parseEnv } from './uploadCredentials.mts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -116,6 +116,7 @@ for (const entry of registry.entries) {
       descZh: upload.descZh,
       titleEn: upload.titleEn,
       descEn: upload.descEn,
+      stickerCount: await countUploadStickers(readFileSync(resolve(dir, newZip))),
       submitForReview: false,
     },
     rel
@@ -132,6 +133,7 @@ for (const entry of registry.entries) {
     }
   }
 
+  if (existing.ATTACH_REVIEW_FILES) content += `ATTACH_REVIEW_FILES=${existing.ATTACH_REVIEW_FILES}\n`;
   const newEnvName = `${upload.setName.replace(/[^\w]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '')}.env`;
   writeFileSync(resolve(envDir, newEnvName), content, 'utf8');
   if (envFile !== newEnvName) {

@@ -220,8 +220,13 @@ describe('finalizeStickerJob staging publication', () => {
     expect(stagingRuns(outDir)).toEqual([]);
   });
 
-  it('stages and validates the named repository-local upload pack', async () => {
+  it('stages and validates the named local pack while retaining its resume state', async () => {
     const outDir = makeJob();
+    const batchDir = join(outDir, '.env.batch');
+    mkdirSync(batchDir, { recursive: true });
+    const batch = join(batchDir, 'Staged_Test_Set.env');
+    writeFileSync(batch, '# LINE Creators Market — Staged Test Set\nLINE_STICKER_ID=123\nATTACH_REVIEW_FILES=false\n');
+    writeFileSync(join(batchDir, 'other.env'), 'unrelated fixture');
     await finalizeStickerJob({
       outDir,
       sheetDirs: ['sheet-1', 'sheet-2'],
@@ -242,6 +247,9 @@ describe('finalizeStickerJob staging publication', () => {
         },
       },
     });
+    expect(readFileSync(batch, 'utf8')).toContain('LINE_STICKER_ID=123');
+    expect(readFileSync(batch, 'utf8')).toContain('ATTACH_REVIEW_FILES=false');
+    expect(readFileSync(join(batchDir, 'other.env'), 'utf8')).toBe('unrelated fixture');
     expect(existsSync(join(outDir, 'Staged Test Set.zip'))).toBe(true);
     expect(existsSync(join(outDir, 'Staged Test Set.md'))).toBe(true);
     expect(existsSync(join(outDir, 'sprite_sheets', 'sprite_sheet_1_transparent.png'))).toBe(

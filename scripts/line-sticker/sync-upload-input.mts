@@ -4,15 +4,16 @@
  *   npx tsx sync-upload-input.mts --source output/my-set --config examples/demo-job.config.json
  */
 
-import { access, copyFile, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, cp, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type UploadConfig,
   validateUploadConfig,
+  countUploadStickers,
   isUploadEnabled,
 } from './uploadConfig.mts';
-import { buildBatchEnvContent } from './uploadCredentials.mts';
+import { refreshBatchEnv, writeBatchEnv } from './uploadCredentials.mts';
 import { CliUsageError, cliBoolean, parseCliArgs, printCliHelp, reportCliError } from './cli.mts';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -114,25 +115,29 @@ export async function syncPackToUploadRoot(options: SyncUploadOptions): Promise<
   await copyFile(zipSrc, resolve(stagingDir, `${upload.setName}.zip`));
   await copyFile(mdSrc, resolve(stagingDir, `${upload.setName}.md`));
   await cp(spritesSrc, spriteDest, { recursive: true });
-  await publishDirectoryAtomic(stagingDir, destDir, runId);
 
   const relBase = relative(PROJECT_ROOT, destDir).replace(/\\/g, '/');
-  const envContent = buildBatchEnvContent(
+  const envBatchDir = resolve(sourceDir, '.env.batch');
+  const envFilePath = resolve(envBatchDir, `${envFileBaseName(upload.setName)}.env`);
+  const stickerCount = await countUploadStickers(await readFile(resolve(stagingDir, `${upload.setName}.zip`)));
+  const envContent = await refreshBatchEnv(
     {
       setName: upload.setName,
+      stickerCount,
       titleZh: upload.titleZh,
       descZh: upload.descZh,
       titleEn: upload.titleEn,
       descEn: upload.descEn,
       submitForReview,
     },
-    relBase
+    relBase,
+    envFilePath,
+    upload.creatorId?.trim()
   );
 
-  const envBatchDir = resolve(sourceDir, '.env.batch');
-  const envFilePath = resolve(envBatchDir, `${envFileBaseName(upload.setName)}.env`);
+  await publishDirectoryAtomic(stagingDir, destDir, runId);
   await mkdir(envBatchDir, { recursive: true });
-  await writeFile(envFilePath, envContent, 'utf8');
+  await writeBatchEnv(envFilePath, envContent);
 
   return { destDir, envFilePath, uploadRoot };
 }

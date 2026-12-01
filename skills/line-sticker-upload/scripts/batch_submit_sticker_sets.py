@@ -15,6 +15,7 @@ import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 # scripts → line-sticker-upload → skills → <repo>
@@ -34,6 +35,7 @@ CREDENTIAL_KEYS = (
     "GDRIVE_PARENT_FOLDER",
 )
 
+from validate_sticker_assets import count_zip_stickers
 from line_playwright_common import (
     load_env,
     normalize_sticker_meta,
@@ -74,22 +76,18 @@ def safe_env_name(set_name: str) -> str:
     return re.sub(r"[^\w\-]+", "_", set_name).strip("_")[:96]
 
 
-def merge_credentials(batch_path: Path, credentials_path: Path) -> None:
-    cred = load_env(credentials_path)
-    batch = load_env(batch_path)
-    for key in CREDENTIAL_KEYS:
-        if cred.get(key):
-            batch[key] = cred[key]
-    lines = [f"# LINE Creators Market — {batch.get('GDRIVE_SET_FOLDER', batch_path.stem)}", ""]
-    for key, value in batch.items():
-        lines.append(f"{key}={value}")
-    batch_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def update_env(env_path: Path, set_dir: Path, meta: dict[str, str], zip_path: Path) -> None:
+def update_env(env_path: Path, set_dir: Path, meta: dict[str, str], zip_path: Path,
+               credentials: dict[str, str]) -> None:
     header = f"# LINE Creators Market — {set_dir.name}"
     prev = load_env(env_path) if env_path.is_file() else {}
+    if prev.get("GDRIVE_SET_FOLDER", set_dir.name) != set_dir.name:
+        raise ValueError(f"Batch env belongs to another set: {env_path.name}")
+    creator = prev.get("LINE_CREATOR_ID")
+    if creator and creator != credentials.get("LINE_CREATOR_ID"):
+        raise ValueError("Batch and shared credentials identify different LINE creators")
     updates = {
+        "STICKER_COUNT": str(count_zip_stickers(zip_path)),
+        "ATTACH_REVIEW_FILES": prev.get("ATTACH_REVIEW_FILES", "true"),
         "LINE_STICKER_ID": prev.get("LINE_STICKER_ID", ""),
         "GDRIVE_SET_FOLDER": set_dir.name,
         "GDRIVE_STICKER_SUBFOLDER": "sticker-pack",
@@ -108,13 +106,16 @@ def update_env(env_path: Path, set_dir: Path, meta: dict[str, str], zip_path: Pa
         "UPLOAD_ZIP": rel_posix(zip_path),
         "SPRITE_SHEETS_DIR": rel_posix(set_dir / "sprite_sheets"),
     }
-    env_path.write_text(
-        header
-        + "\n# Account secrets merged from credentials.env\n\n"
-        + "\n".join(f"{key}={value}" for key, value in updates.items())
-        + "\n",
-        encoding="utf-8",
-    )
+    updates.update({key: credentials[key] for key in CREDENTIAL_KEYS if credentials.get(key)})
+    text = header + "\n\n" + "".join(f"{key}={value}\n" for key, value in updates.items())
+    output = NamedTemporaryFile(mode="w", dir=env_path.parent, encoding="utf-8", delete=False)
+    staged = Path(output.name)
+    try:
+        with output:
+            output.write(text)
+        staged.replace(env_path)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 def prepare_set_env(
@@ -126,8 +127,7 @@ def prepare_set_env(
 ) -> Path:
     batch_env_dir.mkdir(parents=True, exist_ok=True)
     env_path = batch_env_dir / f"{safe_env_name(set_dir.name)}.env"
-    update_env(env_path, set_dir, meta, zip_path)
-    merge_credentials(env_path, credentials_env)
+    update_env(env_path, set_dir, meta, zip_path, load_env(credentials_env))
     return env_path
 
 
@@ -205,7 +205,9 @@ def process_one_set(job: SetJob) -> tuple[str, str | None, bool]:
     env_flag = ["--env", str(env_path)]
 
     ok = True
-    skip_drive = job.skip_drive
+    state = load_env(env_path)
+    existing_project = bool(state.get("LINE_STICKER_ID", "").strip())
+    skip_drive = job.skip_drive or existing_project or bool(state.get("GDRIVE_FOLDER_ID", "").strip())
     if not skip_drive and not GDRIVE_CREDENTIALS.is_file():
         print(
             "No gdrive_credentials.json — skipping Drive; provision will 夾帶 sprite-sheet ZIP",
@@ -232,7 +234,7 @@ def process_one_set(job: SetJob) -> tuple[str, str | None, bool]:
         prov_cmd.append("--headless")
     if job.no_pause_provision:
         prov_cmd.append("--no-pause-before-save")
-    if not job.skip_provision and ok:
+    if not job.skip_provision and not existing_project and ok:
         ok = run_step("Provision", prov_cmd, continue_on_error=job.continue_on_error, env=child_env) and ok
 
     if not job.skip_zip and ok:
@@ -392,17 +394,16 @@ def main() -> None:
             )
         )
 
-    results: list[tuple[str, str | None]] = []
+    results: list[tuple[str, str | None, bool]] = []
     if parallel == 1:
         for job in jobs:
-            name, url, _ = process_one_set(job)
-            results.append((name, url))
+            results.append(process_one_set(job))
     else:
         with ProcessPoolExecutor(max_workers=parallel) as pool:
             futures = {pool.submit(process_one_set, job): job for job in jobs}
             for future in as_completed(futures):
                 name, url, ok = future.result()
-                results.append((name, url))
+                results.append((name, url, ok))
                 if not ok and not args.continue_on_error:
                     for pending_future in futures:
                         if not pending_future.done():
@@ -411,8 +412,10 @@ def main() -> None:
 
     results.sort(key=lambda item: item[0])
     print("\n\n=== Batch summary ===", flush=True)
-    for name, url in results:
-        print(f"{name}\n  {url or '(no PROJECT_URL)'}\n", flush=True)
+    for name, url, ok in results:
+        print(f"{name}: {'OK' if ok else 'FAILED'}\n  {url or '(no PROJECT_URL)'}\n", flush=True)
+    if any(not ok for _, _, ok in results):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

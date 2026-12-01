@@ -3,9 +3,11 @@
  */
 
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildBatchEnvContent } from './uploadCredentials.mts';
+import JSZip from 'jszip';
+import { isLineUploadStickerCount, lineUploadStickerFileName } from '../../utils/lineStickerUploadSpec.ts';
+import { refreshBatchEnv, writeBatchEnv } from './uploadCredentials.mts';
 import { prepareShopListing } from '../../utils/lineCreatorsListingText.ts';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -123,12 +125,14 @@ ${upload.descEn}
 `;
 }
 
-function batchRelBase(upload: UploadConfig, creatorId: string): string {
-  return upload.root?.trim()
-    ? resolve(upload.root, 'input', creatorId, upload.setName)
-        .replace(`${PROJECT_ROOT}/`, '')
-        .replace(/\\/g, '/')
-    : upload.setName;
+export async function countUploadStickers(bytes: Uint8Array): Promise<number> {
+  const zip = await JSZip.loadAsync(bytes);
+  const numbered = Object.keys(zip.files).filter(name => /^\d+\.png$/.test(name));
+  if (!zip.file('main.png') || !zip.file('tab.png') || !isLineUploadStickerCount(numbered.length) ||
+      numbered.some((_, index) => !zip.file(lineUploadStickerFileName(index + 1)))) {
+    throw new Error('Expected main.png, tab.png and a supported contiguous set of numbered sticker PNGs.');
+  }
+  return numbered.length;
 }
 
 /** Write upload layout: Set Name.zip, Set Name.md, sprite_sheets/, optional .env.batch */
@@ -160,27 +164,28 @@ export async function packUploadOutput(options: PackUploadOptions): Promise<{
     return { destDir };
   }
 
-  const creatorId = upload.creatorId?.trim() || '706';
   const envBatchDir = options.envBatchDirOverride
     ? resolve(options.envBatchDirOverride)
     : resolveEnvBatchDir(upload, sourceDir);
   const envFileName = `${envFileBaseName(upload.setName)}.env`;
   const envFilePath = resolve(envBatchDir, envFileName);
   await mkdir(envBatchDir, { recursive: true });
-  await writeFile(
+  await writeBatchEnv(
     envFilePath,
-    buildBatchEnvContent(
+    await refreshBatchEnv(
       {
         setName: upload.setName,
+        stickerCount: await countUploadStickers(zipBytes),
         titleZh: upload.titleZh,
         descZh: upload.descZh,
         titleEn: upload.titleEn,
         descEn: upload.descEn,
         submitForReview,
       },
-      batchRelBase(upload, creatorId)
-    ),
-    'utf8'
+      relative(PROJECT_ROOT, resolveUploadPackDir(upload, sourceDir)),
+      resolve(resolveEnvBatchDir(upload, sourceDir), envFileName),
+      upload.creatorId?.trim()
+    )
   );
 
   return { destDir, envFilePath };

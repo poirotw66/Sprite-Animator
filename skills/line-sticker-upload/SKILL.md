@@ -33,9 +33,9 @@ asking for any required approval so the user can review a concrete package.
   parent directory. Drive is optional; if the user requests LINE only, use the
   provision/zip steps directly rather than adding Drive staging.
 - Drive upload defaults to public-link reader access. If private Drive staging is
-  requested, use `upload_gdrive.py --no-share` after credentials have been merged;
+  requested, use `upload_gdrive.py --env <batch.env> --no-share` after credentials have been merged;
   the TypeScript wrapper does not forward that option. Do not imply the private
-  link is accessible to LINE reviewers.
+  link is accessible to LINE reviewers. Check existing permissions on reused folders.
 
 ## Local preflight
 
@@ -66,8 +66,9 @@ uv run --locked python -B skills/line-sticker-upload/scripts/validate_sticker_as
 ```
 
 Use this command only when that layout exists; it does not accept a ZIP or prove
-review eligibility. Match `STICKER_COUNT` to the actual package: ZIP import
-polling defaults to 40 when the field is absent. Inspect transparency and
+review eligibility. The package ZIP determines the editor count and import target (main + tab + N).
+A missing/blank legacy `STICKER_COUNT` is inferred from the ZIP. If an existing
+value disagrees, inspect the package and correct the per-set env before retrying. Inspect transparency and
 legibility when prior QA is missing. For repository-produced sets, check manifest
 completion, grid scores, the QA report and the per-sticker content review. Follow the
 [content review rules](../line-sticker-maker/references/content-review.md) and run
@@ -83,8 +84,11 @@ If staging is missing or stale, use the selected set's actual job config:
 npx tsx scripts/line-sticker/sync-upload-input.mts --source output/my-set --config output/my-set/job.config.json
 ```
 
-This writes local staging under `.line-upload/input/706/` and per-set batch
-metadata. Reuse matching staging and preserve existing runtime IDs.
+This refreshes `<uploadRoot>/input/<creatorId>/<set>/` (default root
+`.line-upload`, default creator folder `706`) and the per-set batch env.
+Re-sync and finalize preserve the same set's LINE project ID, Drive folder ID,
+share URL and attachment preference. Inspect the remote files if a previous
+Drive upload was interrupted or the package contents changed.
 
 ## Upload one set
 
@@ -122,7 +126,7 @@ npx tsx scripts/line-sticker/run-line-upload.mts --env output/my-set/.env.batch/
 
 Report the named set, project ID/link, completed step, and verified review status.
 `PROJECT_URL=` is also printed by provision and ZIP upload; it is not proof of
-submission. The submit script can exit successfully with `editing` or `unknown`.
+submission. The submit command exits unsuccessfully for `editing` or `unknown`.
 Verify the observed status rather than declaring success from exit code alone:
 
 ```bash
@@ -131,7 +135,8 @@ uv run --locked python -B skills/line-sticker-upload/scripts/check_sticker_statu
 
 This contacts LINE and may log in; run it for an authorized status check or as
 verification of the authorized upload. It requires IDs and account fields already
-in the batch env. `waiting_for_review` is the confirmed review state; `editing`
+in the batch env. A visible exact 等待審核 or 審核中 label confirms
+`waiting_for_review`. Missing or conflicting labels yield `unknown`; `editing`
 is still a draft; `unknown` needs inspection, not another blind submission.
 
 Resume the failed stage, preserving IDs. For ZIP failure, inspect import errors
@@ -143,9 +148,10 @@ interactive browser only within the existing authorized scope.
 
 ## Batch upload
 
-Default to the script's sequential mode. The Python batch path differs from the
-wrapper: it does not automatically skip provision based on an existing ID and
-its summary/process exit is not a reliable per-set success record. Inspect each
+Default to the script's sequential mode. Each batch env resumes from its
+own LINE and Drive IDs, using the same stage shortcuts as the wrapper. Resume
+with the same per-set env that received those IDs. The batch exits with a failure
+if any selected set fails, including when `--continue-on-error` is enabled. Inspect each
 set's step result; do not reprocess the whole directory after a partial failure.
 
 ```bash
@@ -173,5 +179,6 @@ The Node E2E browser installation is separate from Python Playwright's browser.
 If shared credentials are absent, create `.secrets/line-sticker/` and copy
 `skills/line-sticker-maker/credentials.env.example` to `credentials.env` without
 overwriting an existing file. Ask the user to populate secrets locally.
-Without Drive OAuth client JSON, the normal LINE flow uses 夾帶 sprite-sheet ZIP;
+Without Drive OAuth client JSON, provision attaches one sprite sheet directly or
+archives multiple sheets in a ZIP when attachments are enabled;
 do not require Google credentials for that path.

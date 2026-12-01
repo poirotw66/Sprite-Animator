@@ -537,13 +537,17 @@ async function finalizeStickerJobInternal(
       `${normalizedUpload.setName}.zip`,
       `${normalizedUpload.setName}.md`,
       'sprite_sheets',
-      '.env.batch',
     ]) {
       await publishStagedPath(resolve(stagingRoot, name), resolve(outDir, name), runId);
     }
     uploadEnvFile = envFilePath
       ? resolve(outDir, '.env.batch', envFilePath.split(/[\\/]/).pop()!)
       : undefined;
+
+    if (envFilePath && uploadEnvFile) {
+      await mkdir(dirname(uploadEnvFile), { recursive: true });
+      await publishStagedPath(envFilePath, uploadEnvFile, runId);
+    }
 
     // Explicit external roots are populated only after the staged local pack passes QA.
     if (normalizedUpload.root?.trim()) {

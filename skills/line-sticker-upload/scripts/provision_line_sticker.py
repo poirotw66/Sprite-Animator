@@ -523,6 +523,10 @@ def attach_review_files(page: Page, env: dict[str, str]) -> None:
     pack ``SPRITE_SHEETS_DIR`` into one ZIP and attach it. Also attaches when Drive
     URL is present unless ``ATTACH_REVIEW_FILES=false``.
     """
+    if env.get("ATTACH_REVIEW_FILES", "true").strip().lower() in ("0", "false", "no"):
+        print("Skipping 夾帶 (ATTACH_REVIEW_FILES=false).", flush=True)
+        return
+
     files = resolve_review_attachment_files(env)
     drive_url = env.get("GDRIVE_SHARE_URL", "").strip()
     if not files:
@@ -533,10 +537,6 @@ def attach_review_files(page: Page, env: dict[str, str]) -> None:
                 flush=True,
             )
         return
-    if env.get("ATTACH_REVIEW_FILES", "true").strip().lower() in ("0", "false", "no"):
-        print("Skipping 夾帶 (ATTACH_REVIEW_FILES=false).", flush=True)
-        return
-
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     page.wait_for_timeout(500)
 

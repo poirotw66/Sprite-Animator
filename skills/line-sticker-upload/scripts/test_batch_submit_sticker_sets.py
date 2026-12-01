@@ -48,10 +48,32 @@ def test_worker_only_submits_when_authorized_and_upload_succeeds(
     job = batch.SetJob(
         set_dir=str(set_dir), credentials_env=str(tmp_path / "credentials.env"),
         batch_env_dir=str(tmp_path), worker_id=1, skip_drive=True,
-        skip_provision=True, skip_zip=False, headless_provision=True,
+        skip_provision=False, skip_zip=False, headless_provision=True,
         no_pause_provision=True, continue_on_error=True, submit=submit,
     )
     _, url, ok = batch.process_one_set(job)
+    assert "Provision" not in steps
     assert ("Submit review" in steps) is expected_submit
     assert (url is not None) is expected_submit
     assert ok is upload_ok
+
+
+def test_batch_exit_reports_failed_set_after_continuing(tmp_path, monkeypatch):
+    credentials = tmp_path / "fixture.env"
+    credentials.touch()
+    monkeypatch.setattr("sys.argv", [
+        "batch", str(tmp_path), "--credentials", str(credentials), "--continue-on-error", "--skip-drive",
+    ])
+    monkeypatch.setattr(batch, "discover_sets", lambda _: [tmp_path / "first", tmp_path / "second"])
+    visited = []
+
+    def fake_process(job):
+        name = Path(job.set_dir).name
+        visited.append(name)
+        return name, None, name == "second"
+
+    monkeypatch.setattr(batch, "process_one_set", fake_process)
+    with pytest.raises(SystemExit) as result:
+        batch.main()
+    assert result.value.code == 1
+    assert visited == ["first", "second"]
