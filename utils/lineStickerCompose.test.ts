@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { GlobalFonts } from '@napi-rs/canvas';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { getReservedCaptionBandLabelForFrame } from './lineStickerPrompt';
 import { composeStickerFrame, shouldUseComposeLayout } from './lineStickerCompose';
 import {
@@ -171,6 +173,16 @@ describe('captionFontSizePx', () => {
 });
 
 describe('composeStickerFrame', () => {
+  const captionFont = 'Compose Test Noto Sans TC';
+
+  beforeAll(() => {
+    // Subset 118 includes both glyphs used by the caption ink tests.
+    const font = createRequire(import.meta.url).resolve(
+      '@fontsource/noto-sans-tc/files/noto-sans-tc-118-700-normal.woff2'
+    );
+    expect(GlobalFonts.registerFromPath(font, captionFont)).toBeTruthy();
+  });
+
   function makeSubjectBlob(width: number, height: number): {
     data: Uint8ClampedArray;
     width: number;
@@ -215,11 +227,17 @@ describe('composeStickerFrame', () => {
   it('draws caption ink inside the caption slot for preset A', () => {
     const subject = makeSubjectBlob(180, 180);
     const output = composeStickerFrame(subject, {
-      phrase: '早安',
+      phrase: '你好',
       compose: {
         enabled: true,
         layout: 'top_caption_bottom_subject',
-        tuning: { fontSizePercent: 22, fontSizeMode: 'fixed' },
+        trimAfterCompose: false,
+        tuning: {
+          fontFamilySource: 'custom',
+          customFontFamily: captionFont,
+          fontSizePercent: 22,
+          fontSizeMode: 'fixed',
+        },
       },
     });
     const slots = resolveComposeSlots(
@@ -245,12 +263,18 @@ describe('composeStickerFrame', () => {
     function captionInkWidth(letterSpacingEm: number): number {
       const subject = makeSubjectBlob(180, 180);
       const output = composeStickerFrame(subject, {
-        phrase: '早安你好',
+        phrase: '你好你好',
         compose: {
           enabled: true,
           layout: 'top_caption_bottom_subject',
           captionLetterSpacingEm: letterSpacingEm,
-          tuning: { fontSizePercent: 20, fontSizeMode: 'fixed' },
+          trimAfterCompose: false,
+          tuning: {
+            fontFamilySource: 'custom',
+            customFontFamily: captionFont,
+            fontSizePercent: 20,
+            fontSizeMode: 'fixed',
+          },
         },
       });
       const slots = resolveComposeSlots(
@@ -272,7 +296,8 @@ describe('composeStickerFrame', () => {
           }
         }
       }
-      return maxX - minX;
+      expect(maxX).toBeGreaterThanOrEqual(minX);
+      return maxX - minX + 1;
     }
 
     expect(captionInkWidth(0.2)).toBeGreaterThan(captionInkWidth(0));
