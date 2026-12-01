@@ -21,6 +21,8 @@ the conversation. Existing explicit authorization is sufficient; ask only for
 missing scope or a step the user has not authorized. Inspect local inputs before
 asking for any required approval so the user can review a concrete package.
 
+- If the package is missing or incomplete, pause the upload. Image generation and
+  package repair require authorization for that work.
 - Local inspection does not authorize Drive upload, form creation, or ZIP import.
 - “Upload” does not authorize review submission. For upload-only requests, always
   pass `--submit false` to the TypeScript wrapper: an old batch env may contain
@@ -65,10 +67,24 @@ uv run --locked python -B skills/line-sticker-upload/scripts/validate_sticker_as
 
 Use this command only when that layout exists; it does not accept a ZIP or prove
 review eligibility. Match `STICKER_COUNT` to the actual package: ZIP import
-polling defaults to 40 when the field is absent. Inspect image transparency and
-legibility when the package has no prior QA. Repair locally before uploading.
-The wrapper checks grid scores when `<out>/manifest.json` exists; missing manifest
-does not mean QA passed. Do not bypass a failed grid gate to complete an upload.
+polling defaults to 40 when the field is absent. Inspect transparency and
+legibility when prior QA is missing. For repository-produced sets, check manifest
+completion, grid scores, the QA report and the per-sticker content review. Follow the
+[content review rules](../line-sticker-maker/references/content-review.md) and run
+`npm run stickers:check:content -- --out <out>` to verify the review record
+against the package. Record explicitly accepted exceptions. Resolve missing
+review evidence, structural failures and outstanding defects before upload.
+
+### Refresh local staging when needed
+
+If staging is missing or stale, use the selected set's actual job config:
+
+```bash
+npx tsx scripts/line-sticker/sync-upload-input.mts --source output/my-set --config output/my-set/job.config.json
+```
+
+This writes local staging under `.line-upload/input/706/` and per-set batch
+metadata. Reuse matching staging and preserve existing runtime IDs.
 
 ## Upload one set
 
@@ -96,7 +112,7 @@ Default unattended ZIP import pauses 5 seconds then polls for up to 600 seconds;
 interactive mode pauses 8 seconds. `ATTACH_REVIEW_FILES=false` disables sprite-sheet
 夾帶; use only when the user intends to omit those attachments.
 
-After separately authorized review submission:
+For a separately authorized review submission:
 
 ```bash
 npx tsx scripts/line-sticker/run-line-upload.mts --env output/my-set/.env.batch/Set_Name.env --step submit

@@ -64,6 +64,7 @@ export interface Translations {
   downloadApng: string;
   downloadGif: string;
   downloadZip: string;
+  downloadAsepriteJson: string;
   exportHint: string;
   exportSmoothHint: string;
 
@@ -177,8 +178,16 @@ export interface Translations {
 
   // Settings Modal
   settingsTitle: string;
+  imageProviderLabel: string;
+  imageProviderGemini: string;
+  imageProviderOpenRouter: string;
+  imageProviderHint: string;
   apiKeyLabel: string;
   apiKeyPlaceholder: string;
+  openRouterApiKeyLabel: string;
+  openRouterApiKeyPlaceholder: string;
+  openRouterApiKeyHint: string;
+  getOpenRouterApiKey: string;
   localDevelopmentKeyDetected: string;
   usingCustomKey: string;
   usingLocalDevelopmentKey: string;
@@ -247,6 +256,11 @@ export interface Translations {
 
   // Project History
   projectHistory: string;
+  projectHistoryLoading: string;
+  projectHistoryStorageError: string;
+  projectHistoryMigrationWarning: string;
+  projectHistoryRetry: string;
+  projectHistoryLoadError: string;
   saveProject: string;
   saveProjectAs: string;
   projectNamePlaceholder: string;
@@ -267,6 +281,9 @@ export interface Translations {
   homeSubtitle: string;
   spriteAnimatorTool: string;
   spriteAnimatorDesc: string;
+  openSpriteAnimator: string;
+  optionalStudioTools: string;
+  optionalStudioToolsHint: string;
   lineStickerTool: string;
   lineStickerDesc: string;
   comicTool: string;

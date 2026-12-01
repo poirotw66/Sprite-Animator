@@ -62,7 +62,8 @@ export const en: Translations = {
   downloadApng: 'Download APNG (HD)',
   downloadGif: 'GIF',
   downloadZip: 'ZIP',
-  exportHint: 'Tip: Click preview area to play/pause. APNG supports full-color transparency.',
+  downloadAsepriteJson: 'Aseprite JSON',
+  exportHint: 'Tip: Click preview area to play/pause. APNG supports full-color transparency. ZIP includes frames/, sprite-sheet.png, and Aseprite JSON for Phaser.',
   exportSmoothHint: '✨ GIF/APNG export with frame interpolation for smooth animation (24 FPS)',
 
   // Sprite Sheet Viewer
@@ -178,8 +179,16 @@ export const en: Translations = {
 
   // Settings Modal
   settingsTitle: 'Settings',
+  imageProviderLabel: 'Image provider',
+  imageProviderGemini: 'Google Gemini',
+  imageProviderOpenRouter: 'OpenRouter (BYOK)',
+  imageProviderHint: 'Sprite Animator sheet and frame modes use the selected provider. LINE Sticker and Comic stay on Gemini.',
   apiKeyLabel: 'Gemini API Key',
   apiKeyPlaceholder: 'AIzaSy...',
+  openRouterApiKeyLabel: 'OpenRouter API Key',
+  openRouterApiKeyPlaceholder: 'sk-or-...',
+  openRouterApiKeyHint: 'Your OpenRouter key is kept only for this browser session and is cleared when the tab closes. Never commit or paste it into issues.',
+  getOpenRouterApiKey: 'Get OpenRouter Key',
   localDevelopmentKeyDetected: 'Local development key detected (can override)',
   usingCustomKey: 'Using Custom Key (priority)',
   usingLocalDevelopmentKey: 'Using Local Development Key',
@@ -189,7 +198,7 @@ export const en: Translations = {
   modelLabel: 'Model Selection',
   modelRecommended: '(Recommended)',
   outputResolutionLabel: 'Sprite sheet output size',
-  outputResolutionHint: 'Controls sprite sheet generation size. 2.5 Flash: 1K only; 3 Pro: 1K / 2K / 4K; 3.1 Flash: 0.5K / 1K / 2K / 4K',
+  outputResolutionHint: 'Controls sprite sheet generation size. Gemini 2.5 Flash: 1K only; 3 Pro: 1K / 2K / 4K; 3.1 Flash: 0.5K / 1K / 2K / 4K. OpenRouter models vary.',
   stylePreviewResolutionLabel: 'Style preview output size',
   stylePreviewResolutionHint: 'Controls the output size for "Generate style preview from uploaded image".',
   saveAndApply: 'Save & Apply',
@@ -225,7 +234,7 @@ export const en: Translations = {
   errorExportApng: 'APNG export failed',
   errorExportGif: 'GIF export failed',
   errorExportZip: 'ZIP export failed',
-  errorSaveProject: 'Failed to save project (storage full). Try deleting old projects first.',
+  errorSaveProject: 'Could not save this project. Check browser storage space and try again.',
 
   // Status Messages
   statusIdle: 'AI is thinking...',
@@ -248,6 +257,11 @@ export const en: Translations = {
 
   // Project History
   projectHistory: 'Project History',
+  projectHistoryLoading: 'Loading saved projects…',
+  projectHistoryStorageError: 'Saved projects are unavailable. Retry before saving or deleting.',
+  projectHistoryMigrationWarning: 'Some older projects could not be imported. Their original data was kept.',
+  projectHistoryRetry: 'Retry',
+  projectHistoryLoadError: 'Could not load this project.',
   saveProject: 'Save Project',
   saveProjectAs: 'Save As…',
   projectNamePlaceholder: 'Project name (optional)',
@@ -264,16 +278,22 @@ export const en: Translations = {
   languageEn: 'English',
 
   // Home Page
-  homeTitle: 'Sprite Toolbox',
-  homeSubtitle: 'Select a tool to get started',
+  homeTitle: 'Sprite Animator',
+  homeSubtitle:
+    'Turn a character image into frame animations and sprite sheets, with chroma-key removal, grid slicing, and APNG / GIF / ZIP export.',
   spriteAnimatorTool: 'Sprite Animator',
-  spriteAnimatorDesc: 'Upload character image, AI generates sprite sheet and splits into animation frames, supports GIF/APNG export',
+  spriteAnimatorDesc:
+    'Upload a character image, generate frame-by-frame or sprite-sheet animation (Gemini or OpenRouter BYOK), then slice and export.',
+  openSpriteAnimator: 'Open Sprite Animator',
+  optionalStudioTools: 'Optional studio tools',
+  optionalStudioToolsHint:
+    'Extra workflows that reuse the same pipeline. Not required for core sprite animation.',
   lineStickerTool: 'LINE Sticker Maker',
-  lineStickerDesc: 'Upload character image, AI generates various expressions as sprite sheet, auto-split into LINE sticker assets',
+  lineStickerDesc: 'Optional: phrases, multi-sheet stickers, and IndexedDB job restore',
   comicTool: 'One-Page Comic',
-  comicDesc: 'Upload a character or describe a concept, generate a reference sheet and four-panel storyboard, then export a one-page comic PNG.',
+  comicDesc: 'Optional: concept → reference sheet → storyboard → one-page comic PNG',
   enterTool: 'Enter Tool',
-  backToHome: 'Back to Home',
+  backToHome: 'Studio tools',
   pageLoading: 'Loading…',
   errorBoundaryTitle: 'Something went wrong',
   errorBoundarySubtitle: 'The app hit an unexpected error',
@@ -285,7 +305,7 @@ export const en: Translations = {
   errorBoundaryHint: 'If the problem persists, clear your browser cache or contact support.',
 
   registryTool: 'Sticker Production Registry',
-  registryToolDesc: 'Browse daily-pack sticker-registry and batch plans; track characters, themes, and status',
+  registryToolDesc: 'Optional: browse daily-pack registry and batch plans',
   registryTitle: 'Sticker Production Registry',
   registrySubtitle: 'Load output/sticker-registry.json or batch-plan.json. Local dev server can auto-fetch from output/',
   registryUploadRegistry: 'Upload registry JSON',

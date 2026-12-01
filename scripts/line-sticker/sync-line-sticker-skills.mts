@@ -18,11 +18,13 @@ const TARGET_ROOTS = [
 const CHECK_ONLY = process.argv.includes('--check');
 
 const SKILL_PACKAGES = [
+  'huahua-line-sticker-series',
   'line-sticker-character-ref',
   'line-sticker-daily-factory',
   'line-sticker-maker',
   'line-sticker-phrase-design',
   'line-sticker-pipeline',
+  'line-sticker-sprite-sheet',
   'line-sticker-upload',
   'shared',
 ] as const;

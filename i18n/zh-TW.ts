@@ -62,7 +62,8 @@ export const zhTW: Translations = {
   downloadApng: '下載 APNG (高清)',
   downloadGif: 'GIF',
   downloadZip: 'ZIP',
-  exportHint: '提示：點擊上方預覽區可暫停/播放。APNG 支援全彩半透明。',
+  downloadAsepriteJson: 'Aseprite JSON',
+  exportHint: '提示：點擊上方預覽區可暫停/播放。APNG 支援全彩半透明。ZIP 含 frames/、sprite-sheet.png 與可供 Phaser 載入的 Aseprite JSON。',
   exportSmoothHint: '✨ GIF/APNG 導出自動補幀，生成絲滑動畫 (24 FPS)',
 
   // Sprite Sheet Viewer
@@ -178,8 +179,16 @@ export const zhTW: Translations = {
 
   // Settings Modal
   settingsTitle: '設定',
+  imageProviderLabel: '影像供應商',
+  imageProviderGemini: 'Google Gemini',
+  imageProviderOpenRouter: 'OpenRouter（自備金鑰）',
+  imageProviderHint: '精靈動畫的精靈圖與逐幀模式會使用所選供應商。LINE 貼圖與漫畫仍固定使用 Gemini。',
   apiKeyLabel: 'Gemini API Key',
   apiKeyPlaceholder: 'AIzaSy...',
+  openRouterApiKeyLabel: 'OpenRouter API Key',
+  openRouterApiKeyPlaceholder: 'sk-or-...',
+  openRouterApiKeyHint: 'OpenRouter Key 僅保留在目前瀏覽器工作階段；關閉分頁後會清除。請勿提交或貼到 Issue。',
+  getOpenRouterApiKey: '取得 OpenRouter Key',
   localDevelopmentKeyDetected: '已檢測到本機開發 Key（可覆蓋）',
   usingCustomKey: '使用自訂 Key (優先)',
   usingLocalDevelopmentKey: '使用本機開發 Key',
@@ -189,7 +198,7 @@ export const zhTW: Translations = {
   modelLabel: '模型選擇',
   modelRecommended: '(推薦)',
   outputResolutionLabel: '精靈圖輸出尺寸',
-  outputResolutionHint: '控制精靈圖生成尺寸。2.5 Flash 僅 1K；3 Pro 支援 1K / 2K / 4K；3.1 Flash 支援 0.5K / 1K / 2K / 4K',
+  outputResolutionHint: '控制精靈圖生成尺寸。Gemini 2.5 Flash 僅 1K；3 Pro 支援 1K / 2K / 4K；3.1 Flash 支援 0.5K / 1K / 2K / 4K。OpenRouter 依模型而異。',
   stylePreviewResolutionLabel: '風格預覽圖尺寸',
   stylePreviewResolutionHint: '控制「根據上傳圖產生風格預覽」的輸出尺寸。',
   saveAndApply: '儲存並應用',
@@ -225,7 +234,7 @@ export const zhTW: Translations = {
   errorExportApng: 'APNG 導出失敗',
   errorExportGif: 'GIF 導出失敗',
   errorExportZip: 'ZIP 打包失敗',
-  errorSaveProject: '儲存專案失敗（儲存空間不足）。請刪除舊專案後再試。',
+  errorSaveProject: '無法儲存此作品。請確認瀏覽器儲存空間後重試。',
 
   // Status Messages
   statusIdle: 'AI 正在思考中...',
@@ -248,6 +257,11 @@ export const zhTW: Translations = {
 
   // Project History
   projectHistory: '歷史項目',
+  projectHistoryLoading: '正在載入已儲存作品…',
+  projectHistoryStorageError: '無法存取已儲存作品，請重試後再儲存或刪除。',
+  projectHistoryMigrationWarning: '部分舊作品無法匯入，原始資料已保留。',
+  projectHistoryRetry: '重試',
+  projectHistoryLoadError: '無法載入此作品。',
   saveProject: '儲存專案',
   saveProjectAs: '另存為…',
   projectNamePlaceholder: '專案名稱（選填）',
@@ -264,16 +278,21 @@ export const zhTW: Translations = {
   languageEn: 'English',
 
   // Home Page
-  homeTitle: '精靈圖工具箱',
-  homeSubtitle: '選擇您需要的工具開始創作',
-  spriteAnimatorTool: '角色幀動畫小工具',
-  spriteAnimatorDesc: '上傳角色圖片，AI 自動生成精靈圖並切分為動畫幀，支援 GIF、APNG 輸出',
-  lineStickerTool: 'LINE 貼圖製作工具',
-  lineStickerDesc: '上傳角色圖片，AI 生成多種表情動作的精靈圖，自動切分為 LINE 貼圖素材',
+  homeTitle: 'Sprite Animator',
+  homeSubtitle:
+    '上傳角色圖，生成幀動畫與精靈圖，自動去背、網格切分，並匯出 APNG／GIF／ZIP。',
+  spriteAnimatorTool: 'Sprite Animator',
+  spriteAnimatorDesc:
+    '上傳角色圖，以 Gemini 或 OpenRouter（BYOK）生成逐幀或精靈圖動畫，再切分並匯出。',
+  openSpriteAnimator: '開啟 Sprite Animator',
+  optionalStudioTools: '可選工作室工具',
+  optionalStudioToolsHint: '共用同一套切分／去背管線的額外流程；核心動畫不必使用。',
+  lineStickerTool: 'LINE 貼圖製作',
+  lineStickerDesc: '可選：短語、多張 sheet、IndexedDB 作業還原',
   comicTool: '一頁式漫畫',
-  comicDesc: '上傳角色或描述概念，生成設定圖與四格分鏡，輸出單頁漫畫 PNG。',
+  comicDesc: '可選：概念 → 設定圖 → 分鏡 → 單頁漫畫 PNG',
   enterTool: '進入工具',
-  backToHome: '返回首頁',
+  backToHome: '工作室工具',
   pageLoading: '載入中…',
   errorBoundaryTitle: '發生錯誤',
   errorBoundarySubtitle: '應用程式遇到了一個意外錯誤',
@@ -285,7 +304,7 @@ export const zhTW: Translations = {
   errorBoundaryHint: '若問題持續，請清除瀏覽器快取或聯絡技術支援。',
 
   registryTool: '貼圖產出履歷',
-  registryToolDesc: '檢視 daily-pack 產出的 sticker-registry 與批次計畫，追蹤角色、主題與完成狀態',
+  registryToolDesc: '可選：瀏覽 daily-pack 登記與批次計畫',
   registryTitle: '貼圖產出履歷',
   registrySubtitle: '載入 output/sticker-registry.json 或批次 batch-plan.json，檢視量產紀錄與預覽貼圖（本機開發伺服器可自動讀取 output/）',
   registryUploadRegistry: '上傳 registry JSON',

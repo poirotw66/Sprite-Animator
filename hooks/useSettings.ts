@@ -1,162 +1,117 @@
 import { useState, useEffect } from 'react';
-import { DEFAULT_MODEL, DEFAULT_OUTPUT_RESOLUTION, MODEL_RESOLUTIONS, SUPPORTED_MODELS, defaultResolutionForModel } from '../utils/constants';
 import type { ImageResolution } from '../utils/constants';
 import { getLocalDevelopmentGeminiApiKey } from '../utils/localDevelopmentGeminiApiKey';
 import { loadSessionCredentials, saveSessionCredentials } from '../utils/credentialStorage';
+import type { ImageProviderId } from '../services/imageProviders';
+import {
+  loadPreferredImageProvider,
+  loadProviderSettings,
+  normalizeProviderSettings,
+  savePreferredImageProvider,
+  saveProviderSettings,
+  type ProviderSettings,
+} from '../utils/providerSettingsStorage';
 
-const MODEL_STORAGE_KEY = 'gemini_model';
-const OUTPUT_RESOLUTION_STORAGE_KEY = 'gemini_output_resolution';
-const STYLE_PREVIEW_RESOLUTION_STORAGE_KEY = 'gemini_style_preview_resolution';
-
-/** Map retired preview model ids to stable API names. */
-const LEGACY_MODEL_IDS: Record<string, string> = {
-  'gemini-3-pro-image-preview': 'gemini-3-pro-image',
-  'gemini-3.1-flash-image-preview': 'gemini-3.1-flash-image',
-};
-
-function resolveStoredModel(storedModel: string | null): string {
-  if (!storedModel) {
-    return DEFAULT_MODEL;
-  }
-  const migrated = LEGACY_MODEL_IDS[storedModel] ?? storedModel;
-  if ((SUPPORTED_MODELS as readonly string[]).includes(migrated)) {
-    return migrated;
-  }
-  return DEFAULT_MODEL;
+export interface SaveSettingsArgs {
+  apiKey: string;
+  model: string;
+  hfToken?: string;
+  outputResolution?: ImageResolution;
+  stylePreviewResolution?: ImageResolution;
+  imageProvider?: ImageProviderId;
+  openRouterApiKey?: string;
 }
 
 /**
- * Custom hook for managing application settings including API key and model selection.
- * Handles localStorage persistence and a local-development-only fallback.
- * 
- * @returns Object containing settings state and management functions
- * 
- * @example
- * ```typescript
- * const {
- *   apiKey,
- *   setApiKey,
- *   selectedModel,
- *   showSettings,
- *   saveSettings,
- *   getEffectiveApiKey
- * } = useSettings();
- * ```
+ * Provider-specific settings and session-only credentials. A fixed provider lets
+ * Gemini-only tools share Gemini preferences without changing animation routing.
  */
-export const useSettings = () => {
+export const useSettings = (fixedProvider?: ImageProviderId) => {
   const [apiKey, setApiKey] = useState('');
-  const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL);
-  const [outputResolution, setOutputResolution] = useState<ImageResolution>(DEFAULT_OUTPUT_RESOLUTION);
-  const [stylePreviewResolution, setStylePreviewResolution] =
-    useState<ImageResolution>('1K');
+  const [openRouterApiKey, setOpenRouterApiKey] = useState('');
+  const [imageProvider, setActiveProvider] = useState<ImageProviderId>(
+    () => fixedProvider ?? loadPreferredImageProvider(),
+  );
+  const [profiles, setProfiles] = useState<Record<ImageProviderId, ProviderSettings>>(() => ({
+    gemini: loadProviderSettings('gemini'),
+    openrouter: loadProviderSettings('openrouter'),
+  }));
   const [hfToken, setHfToken] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const activeProfile = profiles[imageProvider];
 
-  // Load settings from local storage on mount
   useEffect(() => {
     const credentials = loadSessionCredentials();
-    const storedModel = localStorage.getItem(MODEL_STORAGE_KEY);
-    const storedResolution = localStorage.getItem(OUTPUT_RESOLUTION_STORAGE_KEY) as ImageResolution | null;
-    const storedStylePreviewResolution = localStorage.getItem(
-      STYLE_PREVIEW_RESOLUTION_STORAGE_KEY
-    ) as ImageResolution | null;
+    setApiKey(credentials.apiKey);
+    setOpenRouterApiKey(credentials.openRouterApiKey);
+    setHfToken(credentials.hfToken);
+    const provider = fixedProvider ?? loadPreferredImageProvider();
+    const hasKey = provider === 'openrouter'
+      ? !!credentials.openRouterApiKey
+      : !!credentials.apiKey || !!getLocalDevelopmentGeminiApiKey();
+    setShowSettings(!hasKey);
+    // Persist validated legacy migration without rewriting another tool's provider.
+    saveProviderSettings('gemini', loadProviderSettings('gemini'));
+    saveProviderSettings('openrouter', loadProviderSettings('openrouter'));
+  }, [fixedProvider]);
 
-    if (credentials.apiKey) setApiKey(credentials.apiKey);
-    if (credentials.hfToken) setHfToken(credentials.hfToken);
+  const setImageProvider = (provider: ImageProviderId) => {
+    setActiveProvider(fixedProvider ?? provider);
+  };
 
-    // Validate stored model or force update to the recommended one
-    const model = resolveStoredModel(storedModel);
-    setSelectedModel(model);
-    if (!storedModel || model !== storedModel) {
-      localStorage.setItem(MODEL_STORAGE_KEY, model);
-    }
+  const updateProfile = (patch: Partial<ProviderSettings>) => {
+    setProfiles((previous) => ({
+      ...previous,
+      [imageProvider]: normalizeProviderSettings(imageProvider, {
+        ...previous[imageProvider],
+        ...patch,
+      }),
+    }));
+  };
 
-    // Output resolution: must be allowed for current model (2.5 Flash = 1K only; 3 Pro = 1K/2K/4K)
-    const allowed = MODEL_RESOLUTIONS[model] ?? ['1K'];
-    const resolution = storedResolution && allowed.includes(storedResolution) ? storedResolution : defaultResolutionForModel(model);
-    setOutputResolution(resolution);
-    if (!storedResolution || !allowed.includes(storedResolution)) {
-      localStorage.setItem(OUTPUT_RESOLUTION_STORAGE_KEY, resolution);
-    }
+  const setSelectedModel = (model: string) => updateProfile({ model });
+  const setOutputResolution = (outputResolution: ImageResolution) => updateProfile({ outputResolution });
+  const setStylePreviewResolution = (stylePreviewResolution: ImageResolution) => updateProfile({ stylePreviewResolution });
 
-    const stylePreviewResolution =
-      storedStylePreviewResolution && allowed.includes(storedStylePreviewResolution)
-        ? storedStylePreviewResolution
-        : ('1K' as ImageResolution);
-    setStylePreviewResolution(stylePreviewResolution);
-    if (
-      !storedStylePreviewResolution ||
-      !allowed.includes(storedStylePreviewResolution)
-    ) {
-      localStorage.setItem(
-        STYLE_PREVIEW_RESOLUTION_STORAGE_KEY,
-        stylePreviewResolution
-      );
-    }
-
-    // If no key is found, show settings automatically
-    if (!credentials.apiKey && !getLocalDevelopmentGeminiApiKey()) {
-      setShowSettings(true);
-    }
-  }, []);
-
-  // When model changes, clamp resolution to model support (e.g. switch to 2.5 Flash -> 1K only)
-  useEffect(() => {
-    const allowed = MODEL_RESOLUTIONS[selectedModel] ?? ['1K'];
-    if (!allowed.includes(outputResolution)) {
-      const fallback = defaultResolutionForModel(selectedModel);
-      setOutputResolution(fallback);
-      localStorage.setItem(OUTPUT_RESOLUTION_STORAGE_KEY, fallback);
-    }
-    if (!allowed.includes(stylePreviewResolution)) {
-      setStylePreviewResolution('1K');
-      localStorage.setItem(STYLE_PREVIEW_RESOLUTION_STORAGE_KEY, '1K');
-    }
-  }, [selectedModel, outputResolution, stylePreviewResolution]);
-
-  const saveSettings = (
-    key: string,
-    model: string,
-    token: string = '',
-    resolution?: ImageResolution,
-    previewResolution?: ImageResolution
-  ) => {
-    const trimmedKey = key.trim();
-    const trimmedToken = token.trim();
-    const allowed = MODEL_RESOLUTIONS[model] ?? ['1K'];
-    const res = resolution != null && allowed.includes(resolution) ? resolution : defaultResolutionForModel(model);
-    const previewRes =
-      previewResolution != null && allowed.includes(previewResolution)
-        ? previewResolution
-        : ('1K' as ImageResolution);
+  const saveSettings = (args: SaveSettingsArgs) => {
+    const provider = fixedProvider ?? args.imageProvider ?? imageProvider;
+    const trimmedKey = args.apiKey.trim();
+    const trimmedOpenRouter = (args.openRouterApiKey ?? openRouterApiKey).trim();
+    const trimmedToken = (args.hfToken ?? hfToken).trim();
+    const profile = normalizeProviderSettings(provider, {
+      model: args.model,
+      outputResolution: args.outputResolution,
+      stylePreviewResolution: args.stylePreviewResolution,
+    });
 
     setApiKey(trimmedKey);
-    setSelectedModel(model);
-    setOutputResolution(res);
-    setStylePreviewResolution(previewRes);
+    setOpenRouterApiKey(trimmedOpenRouter);
     setHfToken(trimmedToken);
-
-    saveSessionCredentials(trimmedKey, trimmedToken);
-
-    localStorage.setItem(MODEL_STORAGE_KEY, model);
-    localStorage.setItem(OUTPUT_RESOLUTION_STORAGE_KEY, res);
-    localStorage.setItem(STYLE_PREVIEW_RESOLUTION_STORAGE_KEY, previewRes);
+    setActiveProvider(provider);
+    setProfiles((previous) => ({ ...previous, [provider]: profile }));
+    saveSessionCredentials(trimmedKey, trimmedToken, trimmedOpenRouter);
+    saveProviderSettings(provider, profile);
+    if (!fixedProvider) savePreferredImageProvider(provider);
     setShowSettings(false);
   };
 
-  const getEffectiveApiKey = (): string => {
-    const userKey = apiKey.trim();
-    return userKey || getLocalDevelopmentGeminiApiKey();
-  };
+  const getEffectiveGeminiApiKey = (): string => apiKey.trim() || getLocalDevelopmentGeminiApiKey();
+  const getEffectiveApiKey = (): string => imageProvider === 'openrouter'
+    ? openRouterApiKey.trim()
+    : getEffectiveGeminiApiKey();
 
   return {
     apiKey,
     setApiKey,
-    selectedModel,
+    openRouterApiKey,
+    setOpenRouterApiKey,
+    imageProvider,
+    setImageProvider,
+    selectedModel: activeProfile.model,
     setSelectedModel,
-    outputResolution,
+    outputResolution: activeProfile.outputResolution,
     setOutputResolution,
-    stylePreviewResolution,
+    stylePreviewResolution: activeProfile.stylePreviewResolution,
     setStylePreviewResolution,
     hfToken,
     setHfToken,
@@ -164,5 +119,6 @@ export const useSettings = () => {
     setShowSettings,
     saveSettings,
     getEffectiveApiKey,
+    getEffectiveGeminiApiKey,
   };
 };
